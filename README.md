@@ -38,7 +38,7 @@ refuse it for installed packages.
 
 ## Building and testing
 
-libzip 1.12.1 is fetched by `./build-openwave userspace` into
+libzip 1.12.1 is fetched by `ninja userspace` into
 `third_party/libzip-1.12.1` (SHA-256 checked) and linked statically with zlib,
 liblzma, libzstd and OpenSSL from the OS. The extraction tests build libzip
 archives, including AES-encrypted and hostile ones, and check the results:
@@ -51,7 +51,7 @@ $S/lib64/ld-linux-x86-64.so.2 --inhibit-cache --library-path $S/lib64:$S/usr/lib
 ```
 
 `scripts/test-openwave-boot.py --unarchiver` runs the guest suite
-(`userspace/openrc/qa/unarchiver.start`) with Ocean's `UnarchiverHarness.h`
+(`userspace/qa/unarchiver.start`) with Ocean's `UnarchiverHarness.h`
 answering the prompts and the chooser.
 
 ## Building
@@ -60,7 +60,14 @@ This builds inside an [OpenWave OS](https://github.com/OpenWavePhone/openwave-os
 this repository is the `OceanLauncher/OceanUnarchiver` submodule. It uses the tree's SDK, build files and
 shared sources, so a clone of this repository on its own does not build.
 
+In the OpenWave OS tree, fetch every submodule and source at its pinned version,
+then build the system apps:
+
 ```sh
-git submodule update --init userspace/sdk userspace/daemons OceanLauncher
-./build-openwave userspace
+ninja sync
+ninja userspace
 ```
+
+`sync` needs Git, curl, tar, patch, Meson, Ninja and Python 3 on the build machine.
+`userspace` also needs a toolchain and target system root that are already
+built. Building those from a fresh clone does not work yet.

@@ -40,7 +40,7 @@ static char *display(const char *text, glong limit)
 
 static GVariant *prompt_call(Unarchiver *app, const char *method, GVariant *parameters, const GVariantType *reply, GError **error)
 {
-    if (!app->owner) app->owner = openwave_service_owner(app->session, "org.openwave.Prompt", "/run/openwave/promptd.pid", error);
+    if (!app->owner) app->owner = openwave_session_service_owner(app->session, "org.openwave.Prompt", "/run/openwave/promptd.pid", error);
     if (!app->owner) {
         g_variant_unref(g_variant_ref_sink(parameters));
         return NULL;
@@ -185,7 +185,7 @@ static void close_progress(Unarchiver *app, gboolean okay)
 static GVariant *portal_call(GDBusConnection *system, const char *method, GVariant *parameters, const GVariantType *reply,
                              GUnixFDList **fds, GError **error)
 {
-    g_autofree char *owner = openwave_service_owner(system, "org.openwave.portal", "/run/openwave/portal.pid", error);
+    g_autofree char *owner = openwave_session_service_owner(system, "org.openwave.portal", "/run/openwave/portal.pid", error);
     if (!owner) {
         g_variant_unref(g_variant_ref_sink(parameters));
         return NULL;
