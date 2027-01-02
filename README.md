@@ -38,7 +38,7 @@ refuse it for installed packages.
 
 ## Building and testing
 
-libzip 1.12.1 is fetched by `scripts/sync-sources.py` into
+libzip 1.12.1 is fetched by `scripts/openwave-tool sync-sources` into
 `third_party/libzip-1.12.1` (SHA-256 checked) and linked statically with zlib,
 liblzma, libzstd and OpenSSL from the OS. The extraction tests build libzip
 archives, including AES-encrypted and hostile ones, and check the results:
@@ -50,9 +50,9 @@ $S/lib64/ld-linux-x86-64.so.2 --inhibit-cache --library-path $S/lib64:$S/usr/lib
     out/userspace-x86_64-unknown-openwave/OceanUnarchiver/ocean-unarchive-test
 ```
 
-`scripts/test-openwave-boot.py --unarchiver` runs the guest suite
-(`userspace/qa/unarchiver.start`) with Ocean's `UnarchiverHarness.h`
-answering the prompts and the chooser.
+`userspace/.qa/unarchiver.start` tests the app inside a running phone. It needs
+a helper in Ocean that answers the prompts and the chooser. That helper is no
+longer in the tree, so this suite doesn't run at the moment.
 
 ## Building
 
