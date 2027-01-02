@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <gio/gio.h>
 #include <gio/gunixfdlist.h>
+#include <signal.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -22,6 +23,15 @@ typedef struct {
     gboolean hidden;
     gint64 updated;
 } Unarchiver;
+
+/* appd asks for the end with SIGTERM. Every step that takes long looks at this. */
+static volatile sig_atomic_t ending;
+
+static void end_requested(int signal)
+{
+    (void)signal;
+    ending = 1;
+}
 
 static char *display(const char *text, glong limit)
 {
@@ -73,6 +83,12 @@ static void prompt_release(Unarchiver *app, const char *id)
 static char *prompt_wait(Unarchiver *app, const char *id, char **text)
 {
     for (;;) {
+        if (ending) {
+            GVariant *cancelled = prompt_call(app, "Cancel", g_variant_new("(s)", id), NULL, NULL);
+            if (cancelled) g_variant_unref(cancelled);
+            prompt_release(app, id);
+            return g_strdup("cancelled");
+        }
         GError *error = NULL;
         GVariant *reply = prompt_call(app, "GetResult", g_variant_new("(s)", id), G_VARIANT_TYPE("(bss)"), &error);
         if (!reply) {
@@ -105,6 +121,7 @@ static GVariantBuilder *prompt_options(const char *title, const char *message)
 
 static gboolean show_message(Unarchiver *app, const char *title, const char *message)
 {
+    if (ending) return TRUE;
     GVariantBuilder *options = prompt_options(title, message);
     g_variant_builder_add(options, "{sv}", "acceptLabel", g_variant_new_string("OK"));
     g_autofree char *id = prompt_request(app, "message", options);
@@ -150,9 +167,10 @@ static void send_progress(Unarchiver *app, double fraction, const char *status)
     g_clear_error(&error);
 }
 
-static void update_progress(void *data, guint64 done, guint64 total)
+static gboolean update_progress(void *data, guint64 done, guint64 total)
 {
     Unarchiver *app = data;
+    if (ending) return FALSE;
     if (!app->progress && !app->hidden) {
         GVariantBuilder *options = prompt_options("Extracting", app->archive);
         g_variant_builder_add(options, "{sv}", "acceptLabel", g_variant_new_string("Hide"));
@@ -163,19 +181,20 @@ static void update_progress(void *data, guint64 done, guint64 total)
         app->updated = 0;
     }
     gint64 now = g_get_monotonic_time();
-    if (done < total && now - app->updated < 100000) return;
+    if (done < total && now - app->updated < 100000) return TRUE;
     app->updated = now;
     g_autofree char *have = g_format_size(MIN(done, total));
     g_autofree char *all = g_format_size(total);
     g_autofree char *status = g_strdup_printf("%s of %s", have, all);
     send_progress(app, total ? MIN(1.0, (double)done / (double)total) : -1.0, status);
+    return !ending;
 }
 
 static void close_progress(Unarchiver *app, gboolean okay)
 {
     if (!app->progress) return;
     send_progress(app, okay ? 1.0 : -1.0, okay ? "Done" : "Stopped");
-    if (!app->hidden) g_usleep(500000);
+    if (!app->hidden && !ending) g_usleep(500000);
     GVariant *reply = prompt_call(app, "Cancel", g_variant_new("(s)", app->progress), NULL, NULL);
     if (reply) g_variant_unref(reply);
     prompt_release(app, app->progress);
@@ -210,6 +229,11 @@ static int choose_archive(char **name, GError **error)
     g_variant_unref(reply);
     guint32 status = 0;
     while (!status) {
+        if (ending) {
+            reply = portal_call(system, "CancelRequest", g_variant_new("(o)", request), NULL, NULL, NULL);
+            if (reply) g_variant_unref(reply);
+            return -1;
+        }
         g_usleep(200000);
         reply = portal_call(system, "GetStatus", g_variant_new("(o)", request), G_VARIANT_TYPE("(us)"), NULL, error);
         if (!reply) return -1;
@@ -266,6 +290,7 @@ static char *plural(guint count, const char *one, const char *many)
 int main(int argc, char **argv)
 {
     Unarchiver app = {0};
+    sigaction(SIGTERM, &(struct sigaction){.sa_handler = end_requested, .sa_flags = SA_RESTART}, NULL);
     GError *error = NULL;
     app.session = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, &error);
     if (!app.session) {

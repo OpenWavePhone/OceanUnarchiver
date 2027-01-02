@@ -29,6 +29,7 @@ typedef struct {
     guint64 last;
     guint64 total;
     guint calls;
+    guint end; /* the call that ends the extraction */
 } Probe;
 
 static char *root;
@@ -56,12 +57,12 @@ static char *make_zip(const char *name, const Item *items, guint count)
     return path;
 }
 
-static void progress(void *data, guint64 done, guint64 total)
+static gboolean progress(void *data, guint64 done, guint64 total)
 {
     Probe *probe = data;
     probe->last = done;
     probe->total = total;
-    ++probe->calls;
+    return ++probe->calls != probe->end;
 }
 
 static char *password(void *data, gboolean retry)
@@ -148,6 +149,21 @@ static void test_plain(void)
     unarchive_result_clear(&result);
     CHECK(run(zip, "plain", &probe, &result, &error));
     CHECK(!g_strcmp0(result.folder, "sample (2)") && has("plain", "sample (2)/a.txt", "alpha"));
+    unarchive_result_clear(&result);
+}
+
+static void test_end(void)
+{
+    const Item items[] = {{"a.txt", "alpha"}, {"b.txt", "beta"}, {"c.txt", "gamma"}};
+    g_autofree char *zip = make_zip("end.zip", items, G_N_ELEMENTS(items));
+    Probe probe = {.end = 3}; /* the first call comes before any file */
+    UnarchiveResult result;
+    GError *error = NULL;
+    CHECK(!run(zip, "end", &probe, &result, &error));
+    CHECK(g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED));
+    CHECK(probe.calls == 3 && result.files == 1 && has("end", "end/a.txt", "alpha"));
+    CHECK(!exists("end", "end/b.txt") && !exists("end", "end/c.txt"));
+    g_clear_error(&error);
     unarchive_result_clear(&result);
 }
 
@@ -238,6 +254,7 @@ int main(void)
     g_assert(root);
     test_names();
     test_plain();
+    test_end();
     test_shared_root();
     test_unsafe();
     test_password();

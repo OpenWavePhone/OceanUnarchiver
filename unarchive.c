@@ -170,6 +170,13 @@ static gboolean readable(zip_t *archive, zip_uint64_t index, int *reason)
     return count == 0;
 }
 
+static gboolean report(const UnarchiveCallbacks *callbacks, guint64 done, guint64 total, GError **error)
+{
+    if (!callbacks || !callbacks->progress || callbacks->progress(callbacks->data, done, total)) return TRUE;
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "The extraction was stopped");
+    return FALSE;
+}
+
 static gboolean extract_file(zip_t *archive, const Entry *entry, int directory, const char *leaf, guint64 *done,
                              guint64 total, const UnarchiveCallbacks *callbacks, UnarchiveResult *result, GError **error)
 {
@@ -215,7 +222,8 @@ static gboolean extract_file(zip_t *archive, const Entry *entry, int directory, 
         }
         if (!okay) break;
         *done += (guint64)count;
-        if (callbacks && callbacks->progress) callbacks->progress(callbacks->data, *done, total);
+        okay = report(callbacks, *done, total, error);
+        if (!okay) break;
     }
     zip_fclose(file);
     if (okay && entry->has_mtime) {
@@ -353,7 +361,7 @@ gboolean unarchive_fd(int archive_fd, int parent, const char *archive_name, cons
         destination = make_unique(parent, folder, &result->folder, error);
         okay = destination >= 0;
     }
-    if (okay && callbacks && callbacks->progress) callbacks->progress(callbacks->data, 0, total);
+    if (okay) okay = report(callbacks, 0, total, error);
     for (guint i = 0; okay && i < entries->len; ++i) {
         const Entry *entry = entries->pdata[i];
         char **parts = entry->parts + skip;

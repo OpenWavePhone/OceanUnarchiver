@@ -4,7 +4,7 @@
 G_BEGIN_DECLS
 
 typedef struct {
-    void (*progress)(void *data, guint64 done, guint64 total);
+    gboolean (*progress)(void *data, guint64 done, guint64 total); /* FALSE ends the extraction */
     char *(*password)(void *data, gboolean retry);
     void *data;
 } UnarchiveCallbacks;

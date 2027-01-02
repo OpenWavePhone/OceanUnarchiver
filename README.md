@@ -11,6 +11,9 @@ everything it shows is a system prompt.
    Hide closes the prompt; extraction continues.
 4. A message reports how many files were extracted, or why it failed.
 
+When appd asks it to end, it closes its prompt, removes the file it is writing
+and quits. Files that are already complete stay.
+
 The archive is extracted into a new folder beside it, named after the archive.
 When every entry sits in one top folder, that folder is used instead, so
 `project.zip` holding `project/...` does not become `project/project/...`.
